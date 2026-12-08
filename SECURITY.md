@@ -34,7 +34,8 @@ actually does, and what it does not do.
   decryption fail, but this is a design simplification, not an additional guarantee.
 - **Malicious `.sejf` files made by someone who knows your password** can still hold any content. The stored
   file name, though, is treated as untrusted: only its last component is used (no `..`, drive or absolute
-  path, no Windows device name), so a decrypted file is always written next to the `.sejf` file.
+  path, no Windows device name; characters Windows cannot use are replaced, length is capped), so a decrypted
+  file is always written next to the `.sejf` file, and an existing file is never overwritten.
 - **No independent audit.** The project is a personal tool and has not been audited. Do not rely on it as
   the only protection for high-value secrets.
 

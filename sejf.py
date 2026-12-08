@@ -65,27 +65,60 @@ def encrypt_bytes(password: str, plaintext: bytes, name: bytes = b"") -> bytes:
     return MAGIC + salt + nonce + ciphertext
 
 
+def _clean_name(raw: str, limit: int = 200) -> str:
+    """Имя файла, которое Windows и Linux точно примут: без пути, диска, запрещённых символов,
+    конечных точек и пробелов, не длиннее `limit` символов. Пустая строка — если ничего не осталось."""
+    name = raw.replace(chr(0), "").replace(chr(92), "/").split("/")[-1]
+    if len(name) >= 2 and name[1] == ":" and name[0].isalpha():   # «C:x» — имя относительно диска
+        name = name[2:]
+    name = "".join("_" if (c in '<>:"|?*' or ord(c) < 32) else c for c in name)
+    name = name.strip().rstrip(". ")                               # Windows отбрасывает конечные точки и пробелы
+    if not name.strip("."):
+        return ""                                                  # «.», «..», «...» — это папка, не файл
+    if len(name) > limit:
+        stem, dot, ext = name.rpartition(".")
+        name = (stem[:limit - len(ext) - 1] + "." + ext) if dot and 0 < len(ext) <= 16 else name[:limit]
+        name = name.rstrip(". ")
+    if name.split(".")[0].strip().upper() in _WIN_DEVICES:        # «CON.txt» в Windows — устройство, не файл
+        name = "_" + name
+    return name
+
+
 def restore_path(folder: str, name: bytes, sejf_path: str) -> str:
-    """Куда записать расшифрованный файл: всегда внутрь `folder`.
+    """Куда записать расшифрованный файл: всегда внутрь `folder`, под именем, которое можно создать.
 
     Имя из .sejf — данные из файла, им нельзя доверять: путь с «..», с диском («C:») или
-    абсолютный («/etc/x») вывел бы запись за пределы папки. Берём только последнюю часть имени без диска;
-    пустое, «.» или «..» — тогда имя самого .sejf без расширения.
+    абсолютный («/etc/x») вывел бы запись за пределы папки, а «...», «a|b» или имя в 300 символов
+    уронили бы запись уже после расшифровки. Берём очищенную последнюю часть имени; если от неё
+    ничего не осталось — имя самого .sejf без расширения.
     """
     try:
         orig = name.decode("utf-8") if name else ""
     except UnicodeDecodeError:
         orig = ""
-    orig = orig.replace(chr(0), "").replace("\\", "/").split("/")[-1]
-    orig = orig.split(":")[-1].strip()   # «C:x» и потоки NTFS «x:y»
-    if orig in ("", ".", ".."):
-        orig = os.path.basename(sejf_path)
-        if orig.lower().endswith(".sejf"):
-            orig = orig[:-5]
-        orig = orig or "расшифровано"
-    if orig.split(".")[0].strip().upper() in _WIN_DEVICES:   # «CON.txt» в Windows — устройство, не файл
-        orig = "_" + orig
-    return os.path.join(folder, orig)
+    # Windows без длинных путей не создаст файл, если весь путь длиннее 259 символов;
+    # запас — под суффикс «_расшифровано_N» из free_path.
+    limit = max(32, min(200, 235 - len(os.path.abspath(folder))))
+    clean = _clean_name(orig, limit)
+    if not clean:
+        base = os.path.basename(sejf_path)
+        if base.lower().endswith(".sejf"):
+            base = base[:-5]
+        clean = _clean_name(base, limit) or "расшифровано"
+    return os.path.join(folder, clean)
+
+
+def free_path(path: str) -> str:
+    """`path`, если такого файла нет; иначе «имя_расшифровано.ext», «имя_расшифровано_2.ext», …"""
+    if not os.path.exists(path):
+        return path
+    base, ext = os.path.splitext(path)
+    n = 1
+    while True:
+        cand = base + "_расшифровано" + ("" if n == 1 else "_%d" % n) + ext
+        if not os.path.exists(cand):
+            return cand
+        n += 1
 
 
 _WIN_DEVICES = {"CON", "PRN", "AUX", "NUL", *("COM%d" % i for i in range(1, 10)), *("LPT%d" % i for i in range(1, 10))}
@@ -207,10 +240,7 @@ class SejfApp:
                 blob = fh.read()
             name, data = decrypt_bytes(pw, blob)
             folder = os.path.dirname(path)
-            out = restore_path(folder, name, path)
-            if os.path.exists(out):
-                base, ext = os.path.splitext(out)
-                out = base + "_расшифровано" + ext
+            out = free_path(restore_path(folder, name, path))
             with open(out, "wb") as fh:
                 fh.write(data)
             self.status.set(f"Расшифровано → {out}")

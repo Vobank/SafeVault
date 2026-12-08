@@ -21,7 +21,7 @@ def test_plain_name_is_kept():
     (b"C:evil.dll", "evil.dll"),
     (b"/etc/passwd", "passwd"),
     (b"\\\\server\\share\\x.txt", "x.txt"),
-    (b"safe.txt:hidden", "hidden"),
+    (b"safe.txt:hidden", "safe.txt_hidden"),
     (b"a\x00b.txt", "ab.txt"),
 ])
 def test_path_parts_and_drives_are_dropped(evil, expected):
@@ -30,7 +30,7 @@ def test_path_parts_and_drives_are_dropped(evil, expected):
     assert os.path.dirname(out) == FOLDER
 
 
-@pytest.mark.parametrize("empty", [b"", b".", b"..", b"../", b"..\\..\\", b"\xff\xfe"])
+@pytest.mark.parametrize("empty", [b"", b".", b"..", b"...", b". .", b".. .", b"../", b"..\\..\\", b"\xff\xfe", b"  "])
 def test_empty_or_dot_names_fall_back_to_the_sejf_name(empty):
     assert sejf.restore_path(FOLDER, empty, SEJF) == os.path.join(FOLDER, "report.pdf")
 
@@ -47,3 +47,46 @@ def test_roundtrip_name_goes_through_restore_path(monkeypatch):
     name, data = sejf.decrypt_bytes("pw", blob)
     assert data == b"data"
     assert sejf.restore_path(FOLDER, name, SEJF) == os.path.join(FOLDER, "x.bin")
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (b"a<b>c|d?e*f.txt", "a_b_c_d_e_f.txt"),
+    (b'quote".txt', "quote_.txt"),
+    (b"line\nbreak.txt", "line_break.txt"),
+    (b"trailing dot.", "trailing dot"),
+    (b"trailing space.txt  ", "trailing space.txt"),
+    (b"AUX.", "_AUX"),
+    (b"CON .txt", "_CON .txt"),
+])
+def test_names_windows_cannot_create_are_cleaned(raw, expected):
+    assert sejf.restore_path(FOLDER, raw, SEJF) == os.path.join(FOLDER, expected)
+
+
+def test_long_names_are_cut_and_keep_the_extension():
+    full = sejf.restore_path(FOLDER, b"x" * 300 + b".pdf", SEJF)
+    out = os.path.basename(full)
+    assert out.endswith(".pdf") and 32 <= len(out) <= 200
+    assert len(os.path.abspath(full)) <= 236          # room for "_расшифровано_N" under Windows' 259
+
+
+def test_every_cleaned_name_can_really_be_written(tmp_path):
+    names = [b"...", b". .", b"a<b>.txt", b"AUX.", b"CON .txt", b"x" * 300, b"COM1", b"trailing.", b"ok.txt",
+             b"..\\..\\x.bin", b"C:evil", b"safe.txt:stream", "отчёт 2026.pdf".encode("utf-8")]
+    sejf_file = str(tmp_path / "report.pdf.sejf")
+    for raw in names:
+        out = sejf.free_path(sejf.restore_path(str(tmp_path), raw, sejf_file))
+        assert os.path.dirname(out) == str(tmp_path), raw
+        with open(out, "wb") as fh:
+            fh.write(b"data")
+        assert os.path.isfile(out), raw
+
+
+def test_free_path_never_overwrites(tmp_path):
+    first = str(tmp_path / "a.txt")
+    seen = set()
+    for _ in range(4):
+        p = sejf.free_path(first)
+        assert p not in seen and not os.path.exists(p)
+        seen.add(p)
+        open(p, "wb").close()
+    assert {os.path.basename(p) for p in seen} == {"a.txt", "a_расшифровано.txt", "a_расшифровано_2.txt", "a_расшифровано_3.txt"}
