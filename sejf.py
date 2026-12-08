@@ -65,6 +65,32 @@ def encrypt_bytes(password: str, plaintext: bytes, name: bytes = b"") -> bytes:
     return MAGIC + salt + nonce + ciphertext
 
 
+def restore_path(folder: str, name: bytes, sejf_path: str) -> str:
+    """Куда записать расшифрованный файл: всегда внутрь `folder`.
+
+    Имя из .sejf — данные из файла, им нельзя доверять: путь с «..», с диском («C:») или
+    абсолютный («/etc/x») вывел бы запись за пределы папки. Берём только последнюю часть имени без диска;
+    пустое, «.» или «..» — тогда имя самого .sejf без расширения.
+    """
+    try:
+        orig = name.decode("utf-8") if name else ""
+    except UnicodeDecodeError:
+        orig = ""
+    orig = orig.replace(chr(0), "").replace("\\", "/").split("/")[-1]
+    orig = orig.split(":")[-1].strip()   # «C:x» и потоки NTFS «x:y»
+    if orig in ("", ".", ".."):
+        orig = os.path.basename(sejf_path)
+        if orig.lower().endswith(".sejf"):
+            orig = orig[:-5]
+        orig = orig or "расшифровано"
+    if orig.split(".")[0].strip().upper() in _WIN_DEVICES:   # «CON.txt» в Windows — устройство, не файл
+        orig = "_" + orig
+    return os.path.join(folder, orig)
+
+
+_WIN_DEVICES = {"CON", "PRN", "AUX", "NUL", *("COM%d" % i for i in range(1, 10)), *("LPT%d" % i for i in range(1, 10))}
+
+
 def decrypt_bytes(password: str, blob: bytes):
     """Расшифровываем. Возвращает (имя_файла_bytes, данные_bytes).
     Бросает ValueError при неверном формате и InvalidTag при неверном пароле."""
@@ -181,8 +207,7 @@ class SejfApp:
                 blob = fh.read()
             name, data = decrypt_bytes(pw, blob)
             folder = os.path.dirname(path)
-            orig = name.decode("utf-8") if name else os.path.basename(path)[:-5]
-            out = os.path.join(folder, orig)
+            out = restore_path(folder, name, path)
             if os.path.exists(out):
                 base, ext = os.path.splitext(out)
                 out = base + "_расшифровано" + ext

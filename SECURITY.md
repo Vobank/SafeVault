@@ -32,8 +32,9 @@ actually does, and what it does not do.
   a SafeVault file (the magic bytes) are not hidden. There is no padding.
 - **Unauthenticated header.** The magic, salt and nonce are not passed as AAD; tampering with them makes
   decryption fail, but this is a design simplification, not an additional guarantee.
-- **Malicious `.sejf` files made by someone who knows your password.** The stored file name is used when
-  restoring a file and is not sanitized against path components. Only decrypt files you trust.
+- **Malicious `.sejf` files made by someone who knows your password** can still hold any content. The stored
+  file name, though, is treated as untrusted: only its last component is used (no `..`, drive or absolute
+  path, no Windows device name), so a decrypted file is always written next to the `.sejf` file.
 - **No independent audit.** The project is a personal tool and has not been audited. Do not rely on it as
   the only protection for high-value secrets.
 
