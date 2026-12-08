@@ -29,7 +29,8 @@ except ImportError:
            "    pip install cryptography\n\n"
            "Или запусти файл 'Запустить Сейф.bat' — он поставит всё сам.")
     try:
-        r = tk.Tk(); r.withdraw()
+        r = tk.Tk()
+        r.withdraw()
         messagebox.showerror("Сейф — нет библиотеки", msg)
     except Exception:
         print(msg)
@@ -70,8 +71,10 @@ def decrypt_bytes(password: str, blob: bytes):
     if blob[:6] != MAGIC:
         raise ValueError("Это не файл Сейфа (неверный формат).")
     off = 6
-    salt = blob[off:off + SALT_LEN]; off += SALT_LEN
-    nonce = blob[off:off + NONCE_LEN]; off += NONCE_LEN
+    salt = blob[off:off + SALT_LEN]
+    off += SALT_LEN
+    nonce = blob[off:off + NONCE_LEN]
+    off += NONCE_LEN
     ciphertext = blob[off:]
     key = _derive_key(password, salt)
     aes = AESGCM(key)
@@ -205,7 +208,8 @@ class SejfApp:
         self.note = scrolledtext.ScrolledText(f, height=12, wrap="word")
         self.note.pack(fill="both", expand=True, padx=10, pady=6)
 
-        row = ttk.Frame(f); row.pack(fill="x", padx=10, pady=6)
+        row = ttk.Frame(f)
+        row.pack(fill="x", padx=10, pady=6)
         ttk.Button(row, text="🔒 Зашифровать текст",
                    command=self.encrypt_note).pack(side="left", expand=True, fill="x", padx=4)
         ttk.Button(row, text="🔓 Расшифровать текст",
