@@ -108,6 +108,29 @@ def restore_path(folder: str, name: bytes, sejf_path: str) -> str:
     return os.path.join(folder, clean)
 
 
+def _candidates(path: str):
+    base, ext = os.path.splitext(path)
+    yield path
+    yield base + "_расшифровано" + ext
+    for n in range(2, 10000):
+        yield base + "_расшифровано_%d" % n + ext
+
+
+def write_new(path: str, data: bytes) -> str:
+    """Записать `data` в новый файл: `path` или первое свободное «имя_расшифровано[_N].ext».
+
+    Создание исключительное (режим «xb»): существующий файл — или ссылка, даже битая, — никогда не
+    перезаписывается, даже если появился между проверкой и записью. Возвращает путь, куда записано."""
+    for cand in _candidates(path):
+        try:
+            with open(cand, "xb") as fh:
+                fh.write(data)
+            return cand
+        except FileExistsError:
+            continue
+    raise FileExistsError(path)
+
+
 def free_path(path: str) -> str:
     """`path`, если такого файла нет; иначе «имя_расшифровано.ext», «имя_расшифровано_2.ext», …"""
     if not os.path.exists(path):
@@ -240,9 +263,7 @@ class SejfApp:
                 blob = fh.read()
             name, data = decrypt_bytes(pw, blob)
             folder = os.path.dirname(path)
-            out = free_path(restore_path(folder, name, path))
-            with open(out, "wb") as fh:
-                fh.write(data)
+            out = write_new(restore_path(folder, name, path), data)
             self.status.set(f"Расшифровано → {out}")
             messagebox.showinfo("Сейф", f"Файл расшифрован:\n{out}")
         except InvalidTag:

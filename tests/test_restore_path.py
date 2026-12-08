@@ -90,3 +90,22 @@ def test_free_path_never_overwrites(tmp_path):
         seen.add(p)
         open(p, "wb").close()
     assert {os.path.basename(p) for p in seen} == {"a.txt", "a_расшифровано.txt", "a_расшифровано_2.txt", "a_расшифровано_3.txt"}
+
+
+def test_write_new_never_overwrites_and_counts_up(tmp_path):
+    first = str(tmp_path / "a.txt")
+    written = [sejf.write_new(first, b"%d" % i) for i in range(3)]
+    assert [os.path.basename(p) for p in written] == ["a.txt", "a_расшифровано.txt", "a_расшифровано_2.txt"]
+    assert [open(p, "rb").read() for p in written] == [b"0", b"1", b"2"]
+
+
+def test_write_new_does_not_write_through_a_dangling_link(tmp_path):
+    target = tmp_path / "elsewhere.txt"
+    link = tmp_path / "a.txt"
+    try:
+        os.symlink(str(target), str(link))
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not available here")
+    out = sejf.write_new(str(link), b"data")
+    assert os.path.basename(out) == "a_расшифровано.txt"
+    assert not target.exists()
