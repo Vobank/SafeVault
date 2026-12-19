@@ -5,6 +5,8 @@
 **[Русский](#русский) · [English](#english)**
 
 > 🌐 **Язык интерфейса: только русский** · **Interface language: Russian only**
+>
+> ⚠️ **Учебный проект, аудита не было** · **A learning project, not audited.** Подробнее / More: [SECURITY.md](SECURITY.md)
 
 Простой шифровальщик файлов и заметок на AES-256-GCM. Пароль → ключ через scrypt. Графический интерфейс, без интернета, всё локально.
 
@@ -30,7 +32,7 @@ A simple file & note encryptor using AES-256-GCM. Password → key via scrypt. G
 - `Запустить Сейф.bat` — при первом запуске поставит библиотеку `cryptography`
 
 ### ⚠️ Важно
-Пароль нигде не хранится — забудете, данные не вернуть. И пользуйтесь только на чистой (не заражённой) системе.
+Это учебный проект: шифр стандартный, но саму программу никто независимый не проверял. Не доверяйте ей то, утечка или потеря чего вам дорого обойдётся. Пароль нигде не хранится — забудете, данные не вернуть. И пользуйтесь только на чистой (не заражённой) системе.
 
 ---
 
@@ -52,7 +54,7 @@ Encrypts files and texts so they can't be read without the master password. The 
 - `Запустить Сейф.bat` — installs the `cryptography` library on first run
 
 ### ⚠️ Important
-The password is stored nowhere — if you forget it, the data is gone. Use only on a clean (non-infected) system.
+This is a learning project, not audited: the cipher is standard, but nobody independent has checked this program. Don't trust it with anything you can't afford to lose or leak. The password is stored nowhere — if you forget it, the data is gone. Use only on a clean (non-infected) system.
 
 ---
 
